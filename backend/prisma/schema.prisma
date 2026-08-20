@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  COORDENADOR
+  OPERADOR
+}
+
+enum EstudoStatus {
+  ATIVO
+  ENCERRADO
+  PAUSADO
+}
+
+enum TipoTransporte {
+  AMBIENTE
+  REFRIGERADA
+  CONGELADO
+  AMBIENTE_CONGELADO
+}
+
+enum StatusEmbarque {
+  ENVIADO
+  NAO_ENVIADO
+  PENDENTE
+}
+
+/// Perfil de aplicação para um usuário do Supabase Auth.
+/// `id` é o mesmo UUID de `auth.users.id` (Supabase gerencia autenticação/senha;
+/// esta tabela só guarda dados de perfil e role, gerenciados via Prisma).
+model Usuario {
+  id        String   @id @db.Uuid
+  nome      String
+  email     String   @unique
+  role      Role
+  ativo     Boolean  @default(true)
+  criadoEm  DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  registrosCriados RegistroAmostra[] @relation("RegistroCriadoPor")
+
+  @@map("usuarios")
+}
+
+model Estudo {
+  id           String       @id @default(uuid()) @db.Uuid
+  nome         String
+  protocolo    String
+  status       EstudoStatus @default(ATIVO)
+  observacoes  String?
+  criadoEm     DateTime     @default(now())
+  atualizadoEm DateTime     @updatedAt
+
+  participantes Participante[]
+  registros     RegistroAmostra[]
+
+  @@map("estudos")
+}
+
+model Courier {
+  id           String   @id @default(uuid()) @db.Uuid
+  nome         String   @unique
+  contato      String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  registros RegistroAmostra[]
+
+  @@map("couriers")
+}
+
+model Participante {
+  id                 String   @id @default(uuid()) @db.Uuid
+  codigoParticipante String
+  estudoId           String   @db.Uuid
+  criadoEm           DateTime @default(now())
+  atualizadoEm       DateTime @updatedAt
+
+  estudo    Estudo            @relation(fields: [estudoId], references: [id], onDelete: Restrict)
+  registros RegistroAmostra[]
+
+  @@unique([estudoId, codigoParticipante])
+  @@map("participantes")
+}
+
+model RegistroAmostra {
+  id               String          @id @default(uuid()) @db.Uuid
+  dataRegistro     DateTime        @db.Date
+  participanteId   String          @db.Uuid
+  estudoId         String          @db.Uuid
+  visita           String
+  accessionNumber  String?
+  awb              String
+  qtdAwb           Int             @default(0)
+  dataAgendamento  DateTime        @db.Date
+  dataColeta       DateTime        @db.Date
+  tipoTransporte   TipoTransporte
+  dataEmbarque     DateTime?       @db.Date
+  courierId        String?         @db.Uuid
+  statusEmbarque   StatusEmbarque
+  leadTimeDias     Int?
+  observacoes      String?
+  criadoPorId      String?         @db.Uuid
+  criadoEm         DateTime        @default(now())
+  atualizadoEm     DateTime        @updatedAt
+
+  participante Participante @relation(fields: [participanteId], references: [id], onDelete: Restrict)
+  estudo       Estudo       @relation(fields: [estudoId], references: [id], onDelete: Restrict)
+  courier      Courier?     @relation(fields: [courierId], references: [id], onDelete: SetNull)
+  criadoPor    Usuario?     @relation("RegistroCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([estudoId])
+  @@index([courierId])
+  @@index([participanteId])
+  @@index([statusEmbarque])
+  @@index([dataAgendamento])
+  @@map("registros_amostra")
+}
